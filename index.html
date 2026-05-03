@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dryad</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <!-- Font Datalist -->
+    <datalist id="google-fonts">
+      <option value="JetBrains Mono"></option>
+      <option value="Inter"></option>
+      <option value="Roboto Mono"></option>
+      <option value="Fira Code"></option>
+      <option value="Source Code Pro"></option>
+      <option value="Inconsolata"></option>
+      <option value="Space Mono"></option>
+      <option value="Merriweather"></option>
+      <option value="Lora"></option>
+      <option value="Open Sans"></option>
+    </datalist>
+
+    <div class="edge-trigger"></div>
+    <div id="tab-bar-trigger" class="tab-bar-trigger"></div>
+    <div id="tab-bar" class="tab-bar">
+      <div id="tab-list" class="tab-list"></div>
+      <button id="btn-new-tab" class="tab-new-btn" title="New Tab">+</button>
+    </div>
+
+    <!-- Hidden Sidebar -->
+    <div id="sidebar" class="sidebar">
+      <div class="sidebar-slider" id="sidebar-slider">
+        
+        <!-- PANE 1: MAIN -->
+        <div class="sidebar-pane" id="pane-main">
+          <div class="sidebar-header fade-target">
+            <div class="logo-row">
+              <div class="logo-pin">
+                <h2>Dryad</h2>
+                <button id="btn-pin" class="icon-btn pin-btn desktop-only" title="Pin Sidebar">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 17v5" />
+                    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                  </svg>
+                </button>
+              </div>
+              <div class="header-actions">
+                <button id="btn-new-mobile" class="icon-btn" title="New Window">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                </button>
+                <button id="btn-open-mobile" class="icon-btn" title="Open File">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V6h5.17l2 2H20v10z"/></svg>
+                </button>
+                <button id="btn-save-mobile" class="icon-btn" title="Save File">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm2 16H5V5h11.17L19 7.83V19zm-7-7c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zM6 6h9v4H6V6z"/></svg>
+                </button>
+                <button id="btn-settings" class="icon-btn fade-target">
+                  <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor">
+                    <rect x="2" y="8" width="4" height="4" />
+                    <rect x="8" y="8" width="4" height="4" />
+                    <rect x="14" y="8" width="4" height="4" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="current-file-info" id="current-file-info">
+              <span class="current-file-name" id="current-file-name">untitled</span>
+              <span class="dirty-dot" id="dirty-indicator" title="Unsaved changes"></span>
+              <button id="btn-toggle-preview" class="preview-toggle" title="Toggle rendered preview">Preview</button>
+            </div>
+          </div>
+          
+          <div class="settings-group fade-target desktop-only" id="file-actions">
+            <h3>File</h3>
+            <button id="btn-open-file" class="sidebar-btn">Open File</button>
+            <button id="btn-save-file" class="sidebar-btn">Save File</button>
+          </div>
+          
+          <div class="settings-group fade-target">
+            <h3>Recent Files</h3>
+            <ul id="recent-files">
+              <li class="empty-state">No recent files</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- PANE 2: SETTINGS -->
+        <div class="sidebar-pane" id="pane-settings">
+          <div class="sidebar-header fade-target">
+            <div class="back-row">
+              <button id="btn-back-main" class="icon-btn">←</button>
+              <h2>Settings</h2>
+            </div>
+          </div>
+          
+          <div class="settings-group fade-target" id="group-theme">
+            <label>Theme</label>
+            <div class="custom-dropdown" id="theme-dropdown">
+              <div class="dropdown-selected" id="theme-selected">Light</div>
+              <div class="dropdown-options" id="theme-options">
+                <div data-value="light">Light</div>
+                <div data-value="dark">Dark</div>
+                <div data-value="nord">Nord</div>
+                <div data-value="solarized">Solarized Dark</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-group fade-target" id="group-font">
+            <label>Font</label>
+            <div class="custom-dropdown" id="font-dropdown">
+              <div class="dropdown-selected" id="font-selected">JetBrains Mono</div>
+              <div class="dropdown-options" id="font-options">
+                <div data-value="JetBrains Mono">JetBrains Mono</div>
+                <div data-value="Roboto Mono">Roboto Mono</div>
+                <div data-value="Fira Code">Fira Code</div>
+                <div data-value="Source Code Pro">Source Code Pro</div>
+                <div data-value="Inconsolata">Inconsolata</div>
+                <div data-value="Space Mono">Space Mono</div>
+                <div data-value="Inter">Inter</div>
+                <div data-value="Merriweather">Merriweather</div>
+                <div data-value="Lora">Lora</div>
+                <div data-value="Open Sans">Open Sans</div>
+                <div data-value="System" class="boundary-top">System Default</div>
+              </div>
+            </div>
+            <button id="btn-load-local-font" class="sidebar-btn secondary" style="margin-top: 10px;">Load Font File...</button>
+          </div>
+
+          <div class="settings-group fade-target" id="group-pad-x">
+            <label>Horizontal Padding</label>
+            <input type="range" id="padding-x-slider" min="20" max="400" value="120" class="styled-slider" />
+          </div>
+          <div class="settings-group fade-target" id="group-pad-y">
+            <label>Vertical Padding</label>
+            <input type="range" id="padding-y-slider" min="20" max="400" value="100" class="styled-slider" />
+          </div>
+          <div class="settings-group fade-target" id="group-font-size">
+            <label>Font Size</label>
+            <input type="range" id="fontsize-slider" min="12" max="64" value="30" class="styled-slider" />
+          </div>
+          
+          <div class="settings-group fade-target" id="group-vim">
+            <label class="toggle-row">
+              <span>Vim Mode</span>
+              <input type="checkbox" id="vim-toggle" />
+            </label>
+          </div>
+
+          <div class="settings-group fade-target" id="group-tabs">
+            <label class="toggle-row">
+              <span>Show Tabs Bar</span>
+              <input type="checkbox" id="tabs-toggle" />
+            </label>
+          </div>
+
+          <div class="settings-group fade-target" id="group-highlight-mode">
+            <label class="toggle-row">
+              <span>Highlight BG</span>
+              <input type="checkbox" id="highlight-mode-toggle" title="Off = gradient text fill (default). On = gradient background." />
+            </label>
+          </div>
+
+          <button id="btn-open-theme-builder" class="sidebar-btn fade-target" style="margin-top: 20px;">Edit Theme</button>
+          <button id="btn-open-keybinds" class="sidebar-btn fade-target" style="margin-top: 10px;">Edit Keybindings</button>
+          <button id="btn-open-splash" class="sidebar-btn secondary fade-target" style="margin-top: 10px;">Open splash-texts.md</button>
+          <button id="btn-edit-json" class="sidebar-btn secondary fade-target" style="margin-top: 10px;">Edit Settings (JSON)</button>
+        </div>
+
+        <!-- PANE 4: THEME BUILDER -->
+        <div class="sidebar-pane" id="pane-theme">
+          <div class="sidebar-header fade-target">
+            <div class="back-row">
+              <button id="btn-back-settings-from-theme" class="icon-btn">←</button>
+              <h2 id="theme-builder-title">Edit Theme</h2>
+            </div>
+          </div>
+          
+          <div class="theme-field-list fade-target" id="theme-field-list">
+            <!-- Dynamically populated by JS -->
+          </div>
+
+          <div class="settings-group fade-target" id="group-highlight-speed">
+            <label>Highlight Speed (s)</label>
+            <input type="range" id="highlight-speed-slider" min="1" max="30" step="1" value="8" class="styled-slider" />
+          </div>
+
+          <div id="theme-save-area" class="fade-target" style="margin-top:20px;">
+            <button id="btn-save-custom-theme" class="sidebar-btn">Save Theme</button>
+          </div>
+        </div>
+
+        <!-- PANE 5: KEYBINDS -->
+        <div class="sidebar-pane" id="pane-keybinds">
+          <div class="sidebar-header fade-target">
+            <div class="back-row">
+              <button id="btn-back-settings-from-keybinds" class="icon-btn">←</button>
+              <h2>Keybindings</h2>
+            </div>
+          </div>
+          <p class="settings-hint fade-target">Click a binding to record a new key combo. Press <kbd>Esc</kbd> to cancel, <kbd>Backspace</kbd> to clear.</p>
+          <div class="keybind-list fade-target" id="keybind-list">
+            <!-- populated by JS -->
+          </div>
+          <button id="btn-reset-keybinds" class="sidebar-btn secondary fade-target" style="margin-top: 20px;">Reset to Defaults</button>
+        </div>
+
+      </div>
+      
+      <!-- Bottom-Left Clear History Button -->
+      <button id="btn-clear-history" class="icon-btn clear-btn fade-target" title="Clear Recent Files">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+        </svg>
+      </button>
+    </div>
+    
+    <!-- Main Editor Area -->
+    <main id="app-container" class="windowed">
+      <div id="editor-wrapper"></div>
+      <div id="preview-wrapper" class="preview-wrapper" hidden></div>
+    </main>
+
+    <div id="context-menu" class="context-menu" hidden>
+      <div class="ctx-item" data-action="cut">Cut</div>
+      <div class="ctx-item" data-action="copy">Copy</div>
+      <div class="ctx-item" data-action="paste">Paste</div>
+      <div class="ctx-divider"></div>
+      <div class="ctx-item" data-action="highlight">Highlight</div>
+      <div class="ctx-item" data-action="link-note">Link to note</div>
+      <div class="ctx-item" data-action="link-web">Link to webpage</div>
+      <div class="ctx-divider"></div>
+      <div class="ctx-item" data-action="insert-image">Insert image…</div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
