@@ -196,15 +196,10 @@ body, html {
   line-height: var(--line-height);
   font-family: var(--font-family);
 }
-.faerie-splash-rendered p { margin: 0 0 0.4em 0; }
-.faerie-splash-rendered strong { color: var(--md-bold); font-weight: 700; }
-.faerie-splash-rendered em { color: var(--md-italic); font-style: italic; }
-.faerie-splash-rendered code {
-  font-family: inherit;
-  color: var(--md-code);
-  background: color-mix(in srgb, var(--md-code, currentColor) 10%, transparent);
-  padding: 0 4px;
-  border-radius: 3px;
+/* Each splash entry is a single <p>; match editor line rhythm */
+.faerie-splash-line {
+  margin: 0;
+  padding: 0;
 }
 .faerie-splash-cta {
   margin-top: 0.8em !important;

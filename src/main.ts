@@ -89,6 +89,60 @@ async function loadSplashTexts(): Promise<string[]> {
   }
 }
 
+// Render splash text exactly like the editor's live-preview mode (cursor on the line):
+// syntax markers are shown faint (faerie-syntax-mark), inner text uses the same CSS
+// classes as the CodeMirror decorations.
+//
+//   **bold**      → ** (faint) + cm-strong + ** (faint)
+//   `code`        → ` (faint)  + cm-inlineCode + ` (faint)
+//   _italic_      → _ (faint)  + faerie-under-em + _ (faint)
+//   *italic*      → * (faint)  + faerie-ast-em   + * (faint)
+//   [text]        → [ (faint)  + cm-link         + ] (faint)
+//   ==highlight== → inner text shown plain, == markers suppressed entirely
+function renderEditorInline(raw: string): string {
+  function esc(s: string): string {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  const sm = (ch: string) => `<span class="faerie-syntax-mark">${esc(ch)}</span>`;
+
+  // Each alternative captures its own delimiters + inner content.
+  // Groups: (1)(2)(3)=highlight | (4)(5)(6)=bold | (7)(8)(9)=code
+  //         (10)(11)(12)=_italic_ | (13)(14)(15)=*italic* | bare [16]
+  const RE = /(==)([^=\n]+?)(==)|(\*\*)([^*\n]+?)(\*\*)|(`)((?:[^`\n])*?)(`)|(_)([^_\n]+?)(_)|(\*)([^*\n]+?)(\*)|\[([^\]\n]+)\](?!\()/g;
+
+  let result = "";
+  let lastIndex = 0;
+  let m: RegExpExecArray | null;
+  RE.lastIndex = 0;
+  while ((m = RE.exec(raw)) !== null) {
+    result += esc(raw.slice(lastIndex, m.index));
+    lastIndex = m.index + m[0].length;
+    if (m[1] !== undefined) {
+      // ==highlight== → plain inner text, no markers, no highlight box
+      result += esc(m[2]);
+    } else if (m[4] !== undefined) {
+      result += sm("**") + `<span class="cm-strong">${esc(m[5])}</span>` + sm("**");
+    } else if (m[7] !== undefined) {
+      result += sm("`") + `<span class="cm-inlineCode">${esc(m[8])}</span>` + sm("`");
+    } else if (m[10] !== undefined) {
+      result += sm("_") + `<span class="faerie-under-em">${esc(m[11])}</span>` + sm("_");
+    } else if (m[13] !== undefined) {
+      result += sm("*") + `<span class="faerie-ast-em">${esc(m[14])}</span>` + sm("*");
+    } else if (m[16] !== undefined) {
+      // bare [text] (no url) → link-style: italic + link color
+      result += sm("[") + `<span class="cm-link">${esc(m[16])}</span>` + sm("]");
+    }
+  }
+  result += esc(raw.slice(lastIndex));
+  return result;
+}
+
+function parseSplashText(src: string): string {
+  const trimmed = src.trim();
+  if (!trimmed) return "";
+  return `<p class="faerie-splash-line">${renderEditorInline(trimmed)}</p>`;
+}
+
 // Splash overlay - shown only on first launch, dismissed on click
 async function showSplashOverlay() {
   const wrapper = document.getElementById("editor-wrapper");
@@ -111,7 +165,7 @@ async function showSplashOverlay() {
 
   const top = document.createElement("div");
   top.className = "faerie-splash-rendered";
-  top.innerHTML = DOMPurify.sanitize(marked.parse(chosen) as string);
+  top.innerHTML = parseSplashText(chosen);
 
   const bottom = document.createElement("p");
   bottom.className = "faerie-splash-cta";
