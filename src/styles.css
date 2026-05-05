@@ -164,8 +164,25 @@ body, html {
   background-color: transparent !important;
 }
 
+/* Vim mode bottom panel (search prompt, notifications, ex-command output) */
+.cm-vim-panel {
+  font-family: var(--font-family) !important;
+  border-top: 1px solid color-mix(in srgb, var(--accent-color, var(--md-bold)) 25%, transparent);
+  background-color: color-mix(in srgb, var(--accent-color, var(--md-bold)) 5%, transparent);
+  /* Cap at five lines of the editor's line-height; scroll if a notification is longer. */
+  max-height: calc(var(--line-height) * 5em);
+  overflow-y: auto;
+  align-items: flex-start !important;
+}
+.cm-vim-message {
+  color: var(--accent-color, var(--md-bold)) !important;
+  white-space: pre-wrap !important;
+  word-break: break-word;
+  width: 100%;
+}
+
 /* Splash Overlay */
-.faerie-splash-overlay {
+.dryad-splash-overlay {
   position: absolute;
   top: 0;
   left: 0;
@@ -176,7 +193,7 @@ body, html {
   padding-top: var(--editor-padding-y);
   opacity: 0.35;
 }
-.faerie-splash-overlay h1 {
+.dryad-splash-overlay h1 {
   color: var(--md-heading);
   font-weight: 700;
   font-size: 2.2em;
@@ -184,24 +201,24 @@ body, html {
   margin-bottom: 0.5em;
   font-family: var(--font-family);
 }
-.faerie-splash-overlay p {
+.dryad-splash-overlay p {
   font-size: var(--font-size);
   line-height: var(--line-height);
   font-family: var(--font-family);
   margin: 0;
   padding: 0;
 }
-.faerie-splash-rendered {
+.dryad-splash-rendered {
   font-size: var(--font-size);
   line-height: var(--line-height);
   font-family: var(--font-family);
 }
 /* Each splash entry is a single <p>; match editor line rhythm */
-.faerie-splash-line {
+.dryad-splash-line {
   margin: 0;
   padding: 0;
 }
-.faerie-splash-cta {
+.dryad-splash-cta {
   margin-top: 0.8em !important;
 }
 
@@ -229,16 +246,16 @@ body, html {
   font-size: inherit !important;
 }
 
-.faerie-ast-em, .faerie-ast-em * {
+.dryad-ast-em, .dryad-ast-em * {
   color: var(--md-bold);
   font-weight: normal !important;
   font-style: normal !important;
 }
-.faerie-under-em {
+.dryad-under-em {
   color: var(--md-italic);
   font-style: italic;
 }
-.faerie-syntax-mark {
+.dryad-syntax-mark {
   font-size: 0.9em;
   opacity: 0.5;
   letter-spacing: 0.1em;
@@ -293,7 +310,7 @@ body, html {
 
 .sidebar-slider {
   display: flex;
-  width: 1040px; /* 260px * 4 */
+  width: 1300px; /* 260px * 5 panes */
   height: 100%;
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -301,6 +318,7 @@ body, html {
 .sidebar-slider.show-settings { transform: translateX(-260px); }
 .sidebar-slider.show-theme { transform: translateX(-520px); }
 .sidebar-slider.show-keybinds { transform: translateX(-780px); }
+.sidebar-slider.show-snippets { transform: translateX(-1040px); }
 
 .sidebar-pane {
   width: 260px;
@@ -449,7 +467,9 @@ body.is-mobile .desktop-only { display: none !important; }
 
 #sidebar-slider.show-settings ~ .clear-btn,
 #sidebar-slider.show-theme ~ .clear-btn,
-#sidebar-slider.show-font ~ .clear-btn {
+#sidebar-slider.show-font ~ .clear-btn,
+#sidebar-slider.show-keybinds ~ .clear-btn,
+#sidebar-slider.show-snippets ~ .clear-btn {
   display: none;
 }
 
@@ -756,6 +776,62 @@ input[type=range].styled-slider::-webkit-slider-runnable-track {
   0%, 100% { opacity: 0.7; }
   50% { opacity: 1; }
 }
+
+/* Snippets pane */
+.snippet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.snippet-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sidebar-border, rgba(128,128,128,0.25));
+}
+.snippet-row:last-child { border-bottom: none; }
+.snippet-row .snippet-trigger,
+.snippet-row .snippet-replacement {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--sidebar-border, rgba(128,128,128,0.25));
+  border-radius: 3px;
+  padding: 4px 6px;
+  font-family: var(--sidebar-font-family, monospace);
+  font-size: 0.78em;
+  outline: none;
+  transition: border-color 0.15s;
+}
+.snippet-row .snippet-trigger:focus,
+.snippet-row .snippet-replacement:focus {
+  border-color: var(--accent-color, var(--md-bold));
+}
+.snippet-row .snippet-replacement {
+  resize: vertical;
+  min-height: 26px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--sidebar-font-family, monospace);
+}
+.snippet-row .snippet-row-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.snippet-row .snippet-trigger { flex: 1 1 auto; }
+.snippet-row .snippet-delete {
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.45;
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 1em;
+  line-height: 1;
+}
+.snippet-row .snippet-delete:hover { opacity: 1; color: var(--accent-color, var(--md-bold)); }
 
 /* =====================
    Preview pane
@@ -1154,6 +1230,263 @@ body.highlight-mode-bg mark.dryad-highlight {
 @keyframes dryad-highlight-shift {
   from { background-position: 0% 0%; }
   to { background-position: 120% 0%; }
+}
+
+/* =====================
+   Sidebar mode toggles (Focus, Typewriter), stats
+   ===================== */
+.sidebar-mode-toggles {
+  display: flex;
+  gap: 8px;
+}
+.sidebar-mode-toggle {
+  flex: 1 1 0;
+  margin-top: 0;
+  text-align: center;
+}
+
+.sidebar-stats h3 { margin-bottom: 8px; }
+.stats-list { list-style: none; }
+.stats-list li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78em;
+  padding: 3px 0;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+.stats-list li > span:first-child {
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.stats-list .stat-value {
+  font-family: var(--sidebar-font-family, monospace);
+}
+
+/* Focus mode dimming. The active sentence/paragraph keeps full opacity; everything
+   else (text outside the active range) is dimmed via mark decorations. */
+.dryad-focus-dim {
+  opacity: 0.28;
+  transition: opacity 0.18s ease;
+}
+
+/* Typewriter mode adds half-viewport blank space above and below the document so the
+   caret can sit centered even at the first or last line. */
+body.typewriter-mode .cm-content {
+  padding-top: 50vh;
+  padding-bottom: 50vh;
+}
+
+/* =====================
+   $$math$$ inline rendering
+   ===================== */
+.dryad-math-inner {
+  color: var(--md-code, currentColor);
+}
+.dryad-math-rendered {
+  display: inline-block;
+  color: inherit;
+  vertical-align: middle;
+  cursor: text;
+}
+.dryad-math-rendered .katex {
+  color: inherit;
+  font-size: 1em;
+}
+/* Force every KaTeX glyph class to inherit color so theme + bold/italic surroundings
+   propagate. KaTeX hard-codes color: inherit on most spans already, but a few utility
+   classes (.boxpad, .frac-line, etc.) set explicit black/white in some builds. */
+.dryad-math-rendered .katex,
+.dryad-math-rendered .katex * {
+  color: inherit;
+  border-color: currentColor;
+}
+.dryad-math-rendered .katex .frac-line,
+.dryad-math-rendered .katex .overline-line,
+.dryad-math-rendered .katex .underline-line,
+.dryad-math-rendered .katex .hline,
+.dryad-math-rendered .katex .hdashline,
+.dryad-math-rendered .katex .rule {
+  border-bottom-color: currentColor;
+  background: currentColor;
+}
+.dryad-math-rendered.bold { font-weight: bold; }
+.dryad-math-rendered.italic { font-style: italic; }
+.dryad-math-rendered.error {
+  color: var(--accent-color, var(--md-bold));
+  font-family: var(--font-family);
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+/* =====================
+   Find / Replace bar
+   ===================== */
+.find-bar {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translate(-50%, 110%);
+  z-index: 95;
+  background: var(--bg-color);
+  border: 1px solid var(--sidebar-border, rgba(128,128,128,0.25));
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.18);
+  font-family: var(--sidebar-font-family, var(--font-family));
+  font-size: 13px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: min(560px, calc(100% - 40px));
+  opacity: 0;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
+  pointer-events: none;
+}
+.find-bar.show {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.find-bar[hidden] { display: none; }
+
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.find-row[hidden] { display: none; }
+
+.find-input-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  background: transparent;
+  border: 1px solid var(--sidebar-border, rgba(128,128,128,0.25));
+  border-radius: 4px;
+  padding: 0 10px;
+  transition: border-color 0.15s;
+  min-width: 0;
+}
+.find-input-wrap:focus-within {
+  border-color: var(--accent-color, var(--md-bold));
+}
+.find-input-wrap.no-match {
+  border-color: color-mix(in srgb, var(--accent-color, var(--md-bold)) 55%, transparent);
+}
+
+.find-input {
+  flex: 1 1 auto;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 6px 0;
+  min-width: 0;
+}
+.find-input::placeholder { opacity: 0.45; color: inherit; }
+
+.replace-input {
+  border: 1px solid var(--sidebar-border, rgba(128,128,128,0.25));
+  border-radius: 4px;
+  padding: 6px 10px;
+  flex: 1 1 auto;
+  transition: border-color 0.15s;
+}
+.replace-input:focus { border-color: var(--accent-color, var(--md-bold)); }
+
+.find-count {
+  font-size: 0.85em;
+  opacity: 0.5;
+  white-space: nowrap;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.find-count.no-match {
+  color: var(--accent-color, var(--md-bold));
+  opacity: 0.85;
+}
+
+.find-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.find-toggle, .find-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.92em;
+  padding: 4px 7px;
+  border-radius: 3px;
+  opacity: 0.55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.15s, background 0.15s, color 0.15s, border-color 0.15s;
+  min-width: 26px;
+  height: 26px;
+  line-height: 1;
+}
+.find-toggle:hover, .find-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent-color, var(--md-bold)) 12%, transparent);
+}
+.find-toggle.active {
+  opacity: 1;
+  color: var(--accent-color, var(--md-bold));
+  border-color: color-mix(in srgb, var(--accent-color, var(--md-bold)) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-color, var(--md-bold)) 12%, transparent);
+}
+
+.find-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--sidebar-border, rgba(128,128,128,0.25));
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+.find-text-btn {
+  background: transparent;
+  border: 1px solid var(--sidebar-border, rgba(128,128,128,0.25));
+  border-radius: 3px;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.9em;
+  padding: 5px 12px;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 0.15s, border-color 0.15s, background 0.15s, color 0.15s;
+  height: 26px;
+  line-height: 1;
+}
+.find-text-btn:hover {
+  opacity: 1;
+  border-color: var(--accent-color, var(--md-bold));
+  color: var(--accent-color, var(--md-bold));
+  background: color-mix(in srgb, var(--accent-color, var(--md-bold)) 10%, transparent);
+}
+
+/* CodeMirror search match highlighting — accent-colored to match design */
+.cm-searchMatch {
+  background-color: color-mix(in srgb, var(--accent-color, var(--md-bold)) 18%, transparent) !important;
+  outline: 1px solid color-mix(in srgb, var(--accent-color, var(--md-bold)) 40%, transparent);
+  border-radius: 2px;
+}
+.cm-searchMatch.cm-searchMatch-selected,
+.cm-searchMatch-selected {
+  background-color: color-mix(in srgb, var(--accent-color, var(--md-bold)) 38%, transparent) !important;
+  outline: 1px solid var(--accent-color, var(--md-bold));
 }
 
 /* Highlight slider in theme pane */

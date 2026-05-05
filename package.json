@@ -20,8 +20,10 @@
     "@tauri-apps/plugin-dialog": "^2.7.0",
     "@tauri-apps/plugin-fs": "^2.5.0",
     "@tauri-apps/plugin-opener": "^2",
+    "asciimath-to-latex": "^0.5.1",
     "codemirror": "^6.0.2",
     "dompurify": "^3.4.2",
+    "katex": "^0.16.45",
     "marked": "^18.0.3"
   },
   "devDependencies": {

@@ -71,16 +71,26 @@
             </div>
           </div>
           
-          <div class="settings-group fade-target desktop-only" id="file-actions">
-            <h3>File</h3>
-            <button id="btn-open-file" class="sidebar-btn">Open File</button>
-            <button id="btn-save-file" class="sidebar-btn">Save File</button>
+          <div class="settings-group fade-target sidebar-mode-toggles">
+            <button id="btn-toggle-focus" class="preview-toggle sidebar-mode-toggle" title="Dim everything but the current sentence or paragraph">Focus</button>
+            <button id="btn-toggle-typewriter" class="preview-toggle sidebar-mode-toggle" title="Keep the caret centered vertically while typing">Typewriter</button>
           </div>
-          
+
           <div class="settings-group fade-target">
             <h3>Recent Files</h3>
             <ul id="recent-files">
               <li class="empty-state">No recent files</li>
+            </ul>
+          </div>
+
+          <div class="settings-group fade-target sidebar-stats" id="sidebar-stats">
+            <h3>Statistics</h3>
+            <ul class="stats-list">
+              <li><span>Line</span><span class="stat-value" id="stat-line">—</span></li>
+              <li><span>Column</span><span class="stat-value" id="stat-col">—</span></li>
+              <li><span>Words</span><span class="stat-value" id="stat-words">—</span></li>
+              <li><span>Characters</span><span class="stat-value" id="stat-chars">—</span></li>
+              <li><span>Read time</span><span class="stat-value" id="stat-readtime">—</span></li>
             </ul>
           </div>
         </div>
@@ -162,8 +172,28 @@
             </label>
           </div>
 
+          <div class="settings-group fade-target" id="group-math-syntax">
+            <label class="toggle-row">
+              <span>Use AsciiMath</span>
+              <input type="checkbox" id="math-syntax-toggle" title="Off = LaTeX inside $$…$$ (default). On = AsciiMath, converted to LaTeX before rendering." />
+            </label>
+          </div>
+
+          <div class="settings-group fade-target" id="group-focus-granularity">
+            <label class="toggle-row">
+              <span>Focus by paragraph</span>
+              <input type="checkbox" id="focus-granularity-toggle" title="Off = focus the current sentence. On = focus the current paragraph." />
+            </label>
+          </div>
+
+          <div class="settings-group fade-target" id="group-reading-wpm">
+            <label>Reading speed (wpm)</label>
+            <input type="number" id="reading-wpm-input" class="styled-input" min="50" max="1500" step="10" value="200" />
+          </div>
+
           <button id="btn-open-theme-builder" class="sidebar-btn fade-target" style="margin-top: 20px;">Edit Theme</button>
           <button id="btn-open-keybinds" class="sidebar-btn fade-target" style="margin-top: 10px;">Edit Keybindings</button>
+          <button id="btn-open-snippets" class="sidebar-btn fade-target" style="margin-top: 10px;">Edit Snippets</button>
           <button id="btn-open-splash" class="sidebar-btn secondary fade-target" style="margin-top: 10px;">Open splash-texts.md</button>
           <button id="btn-edit-json" class="sidebar-btn secondary fade-target" style="margin-top: 10px;">Edit Settings (JSON)</button>
         </div>
@@ -206,6 +236,22 @@
           <button id="btn-reset-keybinds" class="sidebar-btn secondary fade-target" style="margin-top: 20px;">Reset to Defaults</button>
         </div>
 
+        <!-- PANE 6: SNIPPETS -->
+        <div class="sidebar-pane" id="pane-snippets">
+          <div class="sidebar-header fade-target">
+            <div class="back-row">
+              <button id="btn-back-settings-from-snippets" class="icon-btn">←</button>
+              <h2>Snippets</h2>
+            </div>
+          </div>
+          <p class="settings-hint fade-target">When you type a trigger, it expands to the replacement. Use <kbd>|</kbd> in the replacement to mark the caret landing position.</p>
+          <div class="snippet-list fade-target" id="snippet-list">
+            <!-- populated by JS -->
+          </div>
+          <button id="btn-add-snippet" class="sidebar-btn secondary fade-target" style="margin-top: 12px;">+ Add Snippet</button>
+          <button id="btn-reset-snippets" class="sidebar-btn secondary fade-target" style="margin-top: 8px;">Reset to Defaults</button>
+        </div>
+
       </div>
       
       <!-- Bottom-Left Clear History Button -->
@@ -221,6 +267,42 @@
       <div id="editor-wrapper"></div>
       <div id="preview-wrapper" class="preview-wrapper" hidden></div>
     </main>
+
+    <!-- Find / Replace Bar -->
+    <div id="find-bar" class="find-bar" hidden>
+      <div class="find-row">
+        <div class="find-input-wrap">
+          <input id="find-input" class="find-input" type="text" placeholder="Find" spellcheck="false" autocomplete="off" />
+          <span id="find-count" class="find-count"></span>
+        </div>
+        <div class="find-actions">
+          <button class="find-toggle" id="find-case" title="Match case">Aa</button>
+          <button class="find-toggle" id="find-word" title="Whole word">\b</button>
+          <button class="find-toggle" id="find-regex" title="Regex">.*</button>
+          <span class="find-divider"></span>
+          <button class="find-btn" id="find-prev" title="Previous (Shift+Enter)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+          </button>
+          <button class="find-btn" id="find-next" title="Next (Enter)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <span class="find-divider"></span>
+          <button class="find-btn" id="find-replace-toggle" title="Toggle replace">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+          </button>
+          <button class="find-btn" id="find-close" title="Close (Esc)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+      </div>
+      <div class="find-row find-replace-row" hidden>
+        <input id="replace-input" class="find-input replace-input" type="text" placeholder="Replace" spellcheck="false" autocomplete="off" />
+        <div class="find-actions">
+          <button class="find-text-btn" id="replace-one" title="Replace next match">Replace</button>
+          <button class="find-text-btn" id="replace-all" title="Replace all matches">All</button>
+        </div>
+      </div>
+    </div>
 
     <div id="context-menu" class="context-menu" hidden>
       <div class="ctx-item" data-action="cut">Cut</div>

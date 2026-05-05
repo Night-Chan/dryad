@@ -3,9 +3,17 @@ import { EditorView, ViewPlugin, Decoration, DecorationSet, WidgetType } from "@
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxHighlighting, HighlightStyle, syntaxTree } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
-import { vim } from "@replit/codemirror-vim";
+import { vim, getCM } from "@replit/codemirror-vim";
+import {
+  search, SearchQuery, setSearchQuery, getSearchQuery,
+  findNext as cmFindNext, findPrevious as cmFindPrevious,
+  replaceNext as cmReplaceNext, replaceAll as cmReplaceAll
+} from "@codemirror/search";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import katex from "katex";
+import "katex/dist/katex.min.css";
+import asciimath2latex from "asciimath-to-latex";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { readImage, readText } from "@tauri-apps/plugin-clipboard-manager";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -15,7 +23,7 @@ import { Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/men
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
-const faerieHighlightStyle = HighlightStyle.define([
+const dryadHighlightStyle = HighlightStyle.define([
   { tag: t.heading1, class: "cm-heading cm-heading1" },
   { tag: t.heading2, class: "cm-heading cm-heading2" },
   { tag: t.heading3, class: "cm-heading cm-heading3" },
@@ -90,20 +98,20 @@ async function loadSplashTexts(): Promise<string[]> {
 }
 
 // Render splash text exactly like the editor's live-preview mode (cursor on the line):
-// syntax markers are shown faint (faerie-syntax-mark), inner text uses the same CSS
+// syntax markers are shown faint (dryad-syntax-mark), inner text uses the same CSS
 // classes as the CodeMirror decorations.
 //
 //   **bold**      → ** (faint) + cm-strong + ** (faint)
 //   `code`        → ` (faint)  + cm-inlineCode + ` (faint)
-//   _italic_      → _ (faint)  + faerie-under-em + _ (faint)
-//   *italic*      → * (faint)  + faerie-ast-em   + * (faint)
+//   _italic_      → _ (faint)  + dryad-under-em + _ (faint)
+//   *italic*      → * (faint)  + dryad-ast-em   + * (faint)
 //   [text]        → [ (faint)  + cm-link         + ] (faint)
 //   ==highlight== → inner text shown plain, == markers suppressed entirely
 function renderEditorInline(raw: string): string {
   function esc(s: string): string {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
-  const sm = (ch: string) => `<span class="faerie-syntax-mark">${esc(ch)}</span>`;
+  const sm = (ch: string) => `<span class="dryad-syntax-mark">${esc(ch)}</span>`;
 
   // Each alternative captures its own delimiters + inner content.
   // Groups: (1)(2)(3)=highlight | (4)(5)(6)=bold | (7)(8)(9)=code
@@ -125,9 +133,9 @@ function renderEditorInline(raw: string): string {
     } else if (m[7] !== undefined) {
       result += sm("`") + `<span class="cm-inlineCode">${esc(m[8])}</span>` + sm("`");
     } else if (m[10] !== undefined) {
-      result += sm("_") + `<span class="faerie-under-em">${esc(m[11])}</span>` + sm("_");
+      result += sm("_") + `<span class="dryad-under-em">${esc(m[11])}</span>` + sm("_");
     } else if (m[13] !== undefined) {
-      result += sm("*") + `<span class="faerie-ast-em">${esc(m[14])}</span>` + sm("*");
+      result += sm("*") + `<span class="dryad-ast-em">${esc(m[14])}</span>` + sm("*");
     } else if (m[16] !== undefined) {
       // bare [text] (no url) → link-style: italic + link color
       result += sm("[") + `<span class="cm-link">${esc(m[16])}</span>` + sm("]");
@@ -140,7 +148,7 @@ function renderEditorInline(raw: string): string {
 function parseSplashText(src: string): string {
   const trimmed = src.trim();
   if (!trimmed) return "";
-  return `<p class="faerie-splash-line">${renderEditorInline(trimmed)}</p>`;
+  return `<p class="dryad-splash-line">${renderEditorInline(trimmed)}</p>`;
 }
 
 // Splash overlay - shown only on first launch, dismissed on click
@@ -161,15 +169,15 @@ async function showSplashOverlay() {
   }
 
   const splash = document.createElement("div");
-  splash.className = "faerie-splash-overlay";
+  splash.className = "dryad-splash-overlay";
 
   const top = document.createElement("div");
-  top.className = "faerie-splash-rendered";
+  top.className = "dryad-splash-rendered";
   top.innerHTML = parseSplashText(chosen);
 
   const bottom = document.createElement("p");
-  bottom.className = "faerie-splash-cta";
-  bottom.innerHTML = '<span class="faerie-syntax-mark">_</span><span class="faerie-under-em">start typing...</span><span class="faerie-syntax-mark">_</span>';
+  bottom.className = "dryad-splash-cta";
+  bottom.innerHTML = '<span class="dryad-syntax-mark">_</span><span class="dryad-under-em">start typing...</span><span class="dryad-syntax-mark">_</span>';
 
   splash.appendChild(top);
   splash.appendChild(bottom);
@@ -185,9 +193,9 @@ async function showSplashOverlay() {
 }
 
 // Custom Zed-like Markdown Formatter Plugin
-const astEmDeco = Decoration.mark({ class: "faerie-ast-em" });
-const underEmDeco = Decoration.mark({ class: "faerie-under-em" });
-const markDeco = Decoration.mark({ class: "faerie-syntax-mark" });
+const astEmDeco = Decoration.mark({ class: "dryad-ast-em" });
+const underEmDeco = Decoration.mark({ class: "dryad-under-em" });
+const markDeco = Decoration.mark({ class: "dryad-syntax-mark" });
 const highlightInnerDeco = Decoration.mark({ class: "dryad-highlight" });
 
 // Inline image rendering in the editor: replace ![alt](src) and <img src=...> with a widget so
@@ -363,6 +371,268 @@ const wikiLinkLivePreview = ViewPlugin.fromClass(class {
   }
 }, { decorations: v => v.decorations });
 
+// $$math$$ inline rendering — KaTeX-backed live preview, mirrors the highlight pattern.
+// On the cursor's line, source is shown with markers; off-line, replaced with rendered widget.
+// Surrounding **/* (markdown bold/italic) are detected and applied via \mathbf{} / \mathit{}.
+const MATH_RE = /\$\$([^$\n]+?)\$\$/g;
+const mathInnerDeco = Decoration.mark({ class: "dryad-math-inner" });
+
+let mathSyntax: "latex" | "asciimath" =
+  (localStorage.getItem("dryad-math-syntax") === "asciimath") ? "asciimath" : "latex";
+
+class MathWidget extends WidgetType {
+  constructor(
+    public src: string,
+    public bold: boolean,
+    public italic: boolean,
+    public syntax: "latex" | "asciimath"
+  ) { super(); }
+  eq(other: MathWidget) {
+    return other instanceof MathWidget
+      && this.src === other.src
+      && this.bold === other.bold
+      && this.italic === other.italic
+      && this.syntax === other.syntax;
+  }
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "dryad-math-rendered"
+      + (this.bold ? " bold" : "")
+      + (this.italic ? " italic" : "");
+    let latex = this.src;
+    if (this.syntax === "asciimath") {
+      try { latex = asciimath2latex(latex); }
+      catch { /* fall through with original; KaTeX will surface the error */ }
+    }
+    if (this.bold && this.italic) latex = `\\mathbf{\\mathit{${latex}}}`;
+    else if (this.bold) latex = `\\mathbf{${latex}}`;
+    else if (this.italic) latex = `\\mathit{${latex}}`;
+    try {
+      katex.render(latex, span, { throwOnError: false, displayMode: false, output: "html" });
+    } catch {
+      span.textContent = `$$${this.src}$$`;
+      span.classList.add("error");
+    }
+    return span;
+  }
+  ignoreEvent() { return false; }
+}
+
+const mathLivePreview = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.buildDeco(view); }
+  update(update: any) {
+    if (update.docChanged || update.viewportChanged || update.selectionSet) {
+      this.decorations = this.buildDeco(update.view);
+    }
+  }
+  buildDeco(view: EditorView): DecorationSet {
+    const ranges: { from: number; to: number; deco: Decoration }[] = [];
+    const cursorLine = view.state.doc.lineAt(view.state.selection.main.head).number;
+    const text = view.state.doc.toString();
+
+    MATH_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = MATH_RE.exec(text)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      const matchLine = view.state.doc.lineAt(start).number;
+      const inner = m[1];
+
+      // Count consecutive `*` immediately surrounding the $$...$$ to detect markdown
+      // bold/italic. ** = bold, * = italic, *** = both.
+      let bStars = 0;
+      while (start - bStars - 1 >= 0 && text[start - bStars - 1] === "*") bStars++;
+      let aStars = 0;
+      while (end + aStars < text.length && text[end + aStars] === "*") aStars++;
+      const bold = bStars >= 2 && aStars >= 2;
+      const italic = (bStars % 2 === 1) && (aStars % 2 === 1);
+
+      if (matchLine === cursorLine) {
+        ranges.push({ from: start, to: start + 2, deco: markDeco });
+        ranges.push({ from: start + 2, to: end - 2, deco: mathInnerDeco });
+        ranges.push({ from: end - 2, to: end, deco: markDeco });
+      } else {
+        ranges.push({
+          from: start, to: end,
+          deco: Decoration.replace({
+            widget: new MathWidget(inner, bold, italic, mathSyntax)
+          })
+        });
+      }
+    }
+    ranges.sort((a, b) => a.from - b.from || a.to - b.to);
+    return Decoration.set(ranges.map(r => r.deco.range(r.from, r.to)), true);
+  }
+}, { decorations: v => v.decorations });
+
+function refreshAllMathDecorations() {
+  if (!editorView) return;
+  // Re-running buildDeco requires a view update; reasserting the selection triggers
+  // selectionSet without changing anything else.
+  editorView.dispatch({ selection: editorView.state.selection });
+}
+
+// Focus mode: dim everything outside the active sentence or paragraph. State lives in
+// module-level vars so the ViewPlugin's buildDeco can read them; toggling the mode or
+// granularity dispatches a no-op selection so the plugin re-runs.
+let focusModeOn: boolean = localStorage.getItem("dryad-focus-mode") === "true";
+let focusGranularity: "sentence" | "paragraph" =
+  localStorage.getItem("dryad-focus-granularity") === "paragraph" ? "paragraph" : "sentence";
+
+const focusDimDeco = Decoration.mark({ class: "dryad-focus-dim" });
+
+const focusModeStyler = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.buildDeco(view); }
+  update(update: any) {
+    if (update.docChanged || update.viewportChanged || update.selectionSet) {
+      this.decorations = this.buildDeco(update.view);
+    }
+  }
+  buildDeco(view: EditorView): DecorationSet {
+    if (!focusModeOn) return Decoration.none;
+    const docLen = view.state.doc.length;
+    if (docLen === 0) return Decoration.none;
+    const head = view.state.selection.main.head;
+    const docText = view.state.doc.toString();
+
+    let activeStart = 0;
+    let activeEnd = docLen;
+
+    if (focusGranularity === "paragraph") {
+      // Paragraph = run of consecutive non-blank lines around the caret.
+      const cur = view.state.doc.lineAt(head).number;
+      let s = cur;
+      while (s > 1 && view.state.doc.line(s - 1).text.trim() !== "") s--;
+      let e = cur;
+      const lastLine = view.state.doc.lines;
+      while (e < lastLine && view.state.doc.line(e + 1).text.trim() !== "") e++;
+      activeStart = view.state.doc.line(s).from;
+      activeEnd = view.state.doc.line(e).to;
+    } else {
+      // Sentence — terminate on .!? or newline. Walk back/forward from caret.
+      let s = head;
+      while (s > 0) {
+        const ch = docText[s - 1];
+        if (ch === "." || ch === "!" || ch === "?" || ch === "\n") break;
+        s--;
+      }
+      while (s < docLen && /[ \t]/.test(docText[s])) s++;
+      let e = head;
+      while (e < docLen) {
+        const ch = docText[e];
+        e++;
+        if (ch === "." || ch === "!" || ch === "?" || ch === "\n") break;
+      }
+      activeStart = s;
+      activeEnd = e;
+    }
+
+    const ranges: any[] = [];
+    if (activeStart > 0) ranges.push(focusDimDeco.range(0, activeStart));
+    if (activeEnd < docLen) ranges.push(focusDimDeco.range(activeEnd, docLen));
+    return Decoration.set(ranges, true);
+  }
+}, { decorations: v => v.decorations });
+
+function refreshFocusDecorations() {
+  if (!editorView) return;
+  editorView.dispatch({ selection: editorView.state.selection });
+}
+
+function setFocusMode(on: boolean) {
+  focusModeOn = on;
+  localStorage.setItem("dryad-focus-mode", String(on));
+  const btn = document.getElementById("btn-toggle-focus");
+  if (on) btn?.classList.add("active");
+  else btn?.classList.remove("active");
+  refreshFocusDecorations();
+}
+
+function setFocusGranularity(g: "sentence" | "paragraph") {
+  focusGranularity = g;
+  localStorage.setItem("dryad-focus-granularity", g);
+  refreshFocusDecorations();
+}
+
+// Typewriter mode: keep the caret centered vertically. Works by adjusting scrollTop
+// after each selection or doc change so the cursor's Y position lands on the viewport
+// midline. Toggle via a body class so other modules (e.g. preview) can opt out.
+let typewriterModeOn: boolean = localStorage.getItem("dryad-typewriter-mode") === "true";
+
+function applyTypewriterScroll() {
+  if (!typewriterModeOn || !editorView) return;
+  const view = editorView;
+  const head = view.state.selection.main.head;
+  const coords = view.coordsAtPos(head);
+  if (!coords) return;
+  const scroller = view.scrollDOM;
+  const rect = scroller.getBoundingClientRect();
+  const target = rect.top + rect.height / 2;
+  const delta = coords.top - target;
+  if (Math.abs(delta) > 1) {
+    scroller.scrollTop += delta;
+  }
+}
+
+function setTypewriterMode(on: boolean) {
+  typewriterModeOn = on;
+  localStorage.setItem("dryad-typewriter-mode", String(on));
+  const btn = document.getElementById("btn-toggle-typewriter");
+  if (on) {
+    btn?.classList.add("active");
+    document.body.classList.add("typewriter-mode");
+    applyTypewriterScroll();
+  } else {
+    btn?.classList.remove("active");
+    document.body.classList.remove("typewriter-mode");
+  }
+}
+
+// Sidebar statistics — recomputed on doc/selection change. Read-time uses the
+// configurable WPM (`dryad-reading-wpm`) so users can tune it for their pace.
+const DEFAULT_READING_WPM = 200;
+function getReadingWpm(): number {
+  const raw = parseInt(localStorage.getItem("dryad-reading-wpm") || "");
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return DEFAULT_READING_WPM;
+}
+function setReadingWpm(wpm: number) {
+  if (!Number.isFinite(wpm) || wpm <= 0) return;
+  localStorage.setItem("dryad-reading-wpm", String(Math.round(wpm)));
+  if (editorView) updateSidebarStats(editorView.state);
+}
+
+function formatReadTime(words: number, wpm: number): string {
+  if (words === 0) return "0 min";
+  const totalMinutes = words / wpm;
+  if (totalMinutes < 1) {
+    const seconds = Math.max(1, Math.round(totalMinutes * 60));
+    return `${seconds}s`;
+  }
+  const minutes = Math.round(totalMinutes);
+  return `${minutes} min`;
+}
+
+function updateSidebarStats(state: EditorState) {
+  const docText = state.doc.toString();
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  const lineEl = document.getElementById("stat-line");
+  const colEl = document.getElementById("stat-col");
+  const wordsEl = document.getElementById("stat-words");
+  const charsEl = document.getElementById("stat-chars");
+  const rtEl = document.getElementById("stat-readtime");
+  if (lineEl) lineEl.textContent = String(line.number);
+  if (colEl) colEl.textContent = String(head - line.from + 1);
+  if (charsEl) charsEl.textContent = String(docText.length);
+  // Whitespace-split word count, ignoring empty strings produced by leading/trailing space.
+  const wordCount = docText.trim() === "" ? 0 : docText.trim().split(/\s+/).length;
+  if (wordsEl) wordsEl.textContent = String(wordCount);
+  if (rtEl) rtEl.textContent = formatReadTime(wordCount, getReadingWpm());
+}
+
 // Editor link click: plain left-click follows. Hold any modifier (Alt/Ctrl/Cmd/Shift) to
 // fall through to CodeMirror so you can place the cursor or use multi-cursor.
 function followWikiTarget(target: string) {
@@ -472,7 +742,7 @@ const dryadHighlightStyler = ViewPlugin.fromClass(class {
   }
 }, { decorations: v => v.decorations });
 
-const faerieMarkdownStyler = ViewPlugin.fromClass(class {
+const dryadMarkdownStyler = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
   constructor(view: EditorView) { this.decorations = this.buildDeco(view); }
   update(update: any) {
@@ -571,6 +841,30 @@ const headerAutoSpacer = EditorState.transactionFilter.of(tr => {
             if (newAnchor === toB) newAnchor = fromA + 1;
           }
         }
+      } else if (text === "$") {
+        // $$math$$ pairing. First `$` pairs to `$|$` (toggle behavior). Second `$`
+        // (cursor sitting between the pair) skips ahead AND auto-inserts the closing
+        // `$$` so the user lands inside `$$|$$`. Third+ `$` just skip.
+        const charBefore = textBefore.slice(-1);
+        const charBeforeBefore = textBefore.slice(-2, -1);
+        const charAfterAfter = tr.startState.doc.sliceString(fromA + 1, fromA + 2);
+        const isInsideWord = charBefore !== "" && /\w/.test(charBefore);
+
+        if (charAfter === "$") {
+          // skip over the existing $
+          changes.push({from: fromA, to: toA, insert: ""});
+          changed = true;
+          if (newAnchor === toB) newAnchor = fromA + 1;
+
+          // We're completing `$$` (only one $ before, none ahead) → drop in closing pair.
+          if (charBefore === "$" && charBeforeBefore !== "$" && charAfterAfter !== "$") {
+            changes.push({from: fromA + 1, to: fromA + 1, insert: "$$"});
+          }
+        } else if (!isInsideWord) {
+          changes.push({from: fromA, to: toA, insert: "$$"});
+          changed = true;
+          if (newAnchor === toB) newAnchor = fromA + 1;
+        }
       }
     });
 
@@ -581,10 +875,57 @@ const headerAutoSpacer = EditorState.transactionFilter.of(tr => {
   return tr;
 });
 
+// Snippet expander: after each character insert, check if the doc immediately before the
+// caret ends with any registered trigger; if so, replace the trigger with the snippet
+// content. A `|` in the replacement marks where the caret should land afterwards.
+const snippetExpander = EditorState.transactionFilter.of(tr => {
+  if (!tr.docChanged || !tr.isUserEvent("input.type")) return tr;
+  if (snippets.length === 0) return tr;
+
+  const caret = tr.state.selection.main.head;
+  if (caret <= 0) return tr;
+  // Look back at most the longest trigger so we don't slice the whole doc.
+  let maxLen = 0;
+  for (const s of snippets) if (s.trigger.length > maxLen) maxLen = s.trigger.length;
+  if (maxLen === 0) return tr;
+  const window = tr.state.doc.sliceString(Math.max(0, caret - maxLen), caret);
+
+  // Prefer the longest matching trigger so e.g. `;integral` wins over `;int`.
+  let best: Snippet | null = null;
+  for (const s of snippets) {
+    if (!s.trigger) continue;
+    if (window.endsWith(s.trigger) && (!best || s.trigger.length > best.trigger.length)) {
+      best = s;
+    }
+  }
+  if (!best) return tr;
+
+  const triggerStart = caret - best.trigger.length;
+  const caretIdx = best.replacement.indexOf("|");
+  const cleanReplace = caretIdx >= 0
+    ? best.replacement.slice(0, caretIdx) + best.replacement.slice(caretIdx + 1)
+    : best.replacement;
+  const newCaret = caretIdx >= 0
+    ? triggerStart + caretIdx
+    : triggerStart + cleanReplace.length;
+
+  // Run the user's typing first, then a follow-up transaction does the expansion. Two
+  // transactions = two undo steps, which lets the user undo the expansion alone.
+  return [tr, {
+    changes: { from: triggerStart, to: caret, insert: cleanReplace },
+    selection: { anchor: newCaret },
+    sequential: true,
+  }];
+});
+
 // Tab key handler - keep focus in editor
 const tabHandler = EditorView.domEventHandlers({
   keydown(event: KeyboardEvent, view: EditorView) {
     if (event.key === "Tab") {
+      // In vim normal/visual mode, Tab is a motion (jumplist forward) — let vim handle it.
+      // We only intercept in plain editing or vim insert mode (where Tab means "indent").
+      const cm = getCM(view) as any;
+      if (cm?.state?.vim && !cm.state.vim.insertMode) return false;
       event.preventDefault();
       const cursor = view.state.selection.main.head;
       view.dispatch({
@@ -976,6 +1317,16 @@ function updateFileStatus() {
 }
 
 const updateListener = EditorView.updateListener.of((update) => {
+  if (findOpen && (update.docChanged || update.selectionSet)) {
+    updateFindCount();
+  }
+  if (update.docChanged || update.selectionSet) {
+    updateSidebarStats(update.state);
+  }
+  if ((update.docChanged || update.selectionSet) && typewriterModeOn) {
+    // Defer to next frame so the layout reflects the new caret position before we scroll.
+    requestAnimationFrame(applyTypewriterScroll);
+  }
   if (update.docChanged) {
     if (editorWrapper) {
       if (update.state.doc.length === 0) editorWrapper.classList.add("is-empty");
@@ -1047,15 +1398,19 @@ function buildEditorState(content: string): EditorState {
       markdown({
         extensions: [{ remove: ["SetextHeading"] }]
       }),
-      syntaxHighlighting(faerieHighlightStyle),
-      faerieMarkdownStyler,
+      syntaxHighlighting(dryadHighlightStyle),
+      dryadMarkdownStyler,
       dryadHighlightStyler,
       wikiLinkLivePreview,
+      mathLivePreview,
+      focusModeStyler,
       editorImageRenderer,
       editorLinkClickHandler,
       headerAutoSpacer,
+      snippetExpander,
       tabHandler,
       EditorView.lineWrapping,
+      search({ top: false }),
       updateListener,
       EditorView.theme({
         "&": { outline: "none" },
@@ -1225,6 +1580,7 @@ if (editorWrapper) {
   });
 
   setupImageDropHandlers();
+  updateSidebarStats(editorView.state);
 
   // Try to restore previous session; if nothing to restore, show splash.
   restoreSession().then(restored => {
@@ -1552,6 +1908,39 @@ function highlightSelection() {
   view.focus();
 }
 
+function wrapSelectionWithMarker(marker: string) {
+  if (!editorView) return;
+  const view = editorView;
+  const { from, to } = view.state.selection.main;
+  const len = marker.length;
+  if (from === to) {
+    view.dispatch({
+      changes: { from, insert: marker + marker },
+      selection: { anchor: from + len }
+    });
+    view.focus();
+    return;
+  }
+  const before = view.state.sliceDoc(Math.max(0, from - len), from);
+  const after = view.state.sliceDoc(to, Math.min(view.state.doc.length, to + len));
+  if (before === marker && after === marker) {
+    view.dispatch({
+      changes: [
+        { from: from - len, to: from, insert: "" },
+        { from: to, to: to + len, insert: "" }
+      ],
+      selection: { anchor: from - len, head: to - len }
+    });
+  } else {
+    const selected = view.state.sliceDoc(from, to);
+    view.dispatch({
+      changes: { from, to, insert: `${marker}${selected}${marker}` },
+      selection: { anchor: from + len, head: from + len + selected.length }
+    });
+  }
+  view.focus();
+}
+
 interface KeybindAction {
   id: string;
   label: string;
@@ -1572,10 +1961,10 @@ const actions: KeybindAction[] = [
   }},
   { id: "newWindow",  label: "New Window",      defaultKey: "Mod+N",       handler: openNewWindow },
   { id: "togglePreview", label: "Toggle Preview", defaultKey: "Mod+P",     handler: () => setPreviewMode(!previewMode) },
-  { id: "toggleSidebar", label: "Toggle Sidebar", defaultKey: "Mod+B",     handler: () => {
+  { id: "toggleSidebar", label: "Toggle Sidebar", defaultKey: "Mod+\\",    handler: () => {
     if (sidebarOpen) closeSidebar(); else openSidebar();
   }},
-  { id: "toggleVim",  label: "Toggle Vim Mode", defaultKey: "",            handler: () => {
+  { id: "toggleVim",  label: "Toggle Vim Mode", defaultKey: "Mod+Alt+V",   handler: () => {
     setVimMode(!(localStorage.getItem("dryad-vim-mode") === "true"));
   }},
   { id: "toggleTabsBar", label: "Toggle Tabs Bar", defaultKey: "",         handler: () => {
@@ -1584,6 +1973,10 @@ const actions: KeybindAction[] = [
     if (tabsToggleEl) tabsToggleEl.checked = !enabled;
   }},
   { id: "highlight",  label: "Highlight Selection", defaultKey: "Mod+E",   handler: highlightSelection },
+  { id: "bold",       label: "Bold (Wrap **…**)",   defaultKey: "Mod+B",   handler: () => wrapSelectionWithMarker("**") },
+  { id: "italic",     label: "Italic (Wrap *…*)",   defaultKey: "Mod+I",   handler: () => wrapSelectionWithMarker("*") },
+  { id: "find",       label: "Find",                defaultKey: "Mod+F",   handler: () => openFind() },
+  { id: "findReplace", label: "Find & Replace",     defaultKey: "Mod+H",   handler: () => openFind(true) },
 ];
 
 let keybindMap: Record<string, string> = JSON.parse(localStorage.getItem("dryad-keybinds") || "{}");
@@ -1639,16 +2032,7 @@ document.addEventListener("keydown", (e) => {
 
 // OS Specific Logic
 const isMac = navigator.userAgent.includes("Mac");
-if (isMac) {
-  const fileActions = document.getElementById("file-actions");
-  if (fileActions) fileActions.style.display = "none";
-  setupMacMenu();
-} else {
-  const btnOpenFile = document.getElementById("btn-open-file");
-  const btnSaveFile = document.getElementById("btn-save-file");
-  btnOpenFile?.addEventListener("click", openFile);
-  btnSaveFile?.addEventListener("click", saveFile);
-}
+if (isMac) setupMacMenu();
 
 async function setupMacMenu() {
   try {
@@ -1705,7 +2089,7 @@ function closeSidebar() {
   activeInteractingElement = null;
   // Delay sliding panes back to main so it doesn't look weird while closing
   setTimeout(() => {
-    sidebarSlider?.classList.remove("show-settings", "show-theme");
+    sidebarSlider?.classList.remove("show-settings", "show-theme", "show-keybinds", "show-snippets");
     currentPane = "main";
   }, 300);
 }
@@ -1853,6 +2237,15 @@ document.getElementById("btn-back-settings-from-keybinds")?.addEventListener("cl
   sidebarSlider?.classList.remove("show-keybinds");
   currentPane = "settings";
 });
+document.getElementById("btn-open-snippets")?.addEventListener("click", () => {
+  sidebarSlider?.classList.add("show-snippets");
+  currentPane = "snippets";
+  renderSnippetList();
+});
+document.getElementById("btn-back-settings-from-snippets")?.addEventListener("click", () => {
+  sidebarSlider?.classList.remove("show-snippets");
+  currentPane = "settings";
+});
 
 document.getElementById("btn-open-splash")?.addEventListener("click", async () => {
   try {
@@ -1871,6 +2264,13 @@ document.getElementById("btn-open-splash")?.addEventListener("click", async () =
 // Vim mode toggle
 // =============================================
 function setVimMode(on: boolean) {
+  // Dismiss any visible vim notification before tearing down the panel,
+  // otherwise its dismiss timer fires later against a detached node.
+  if (!on && editorView) {
+    const cm = getCM(editorView) as any;
+    cm?.state?.currentNotificationClose?.();
+    cm?.state?.closeVimNotification?.();
+  }
   localStorage.setItem("dryad-vim-mode", String(on));
   editorView?.dispatch({
     effects: vimCompartment.reconfigure(on ? vim() : [])
@@ -2030,6 +2430,49 @@ applyHighlightMode(localStorage.getItem("dryad-highlight-bg") === "true");
 if (highlightModeToggle) {
   highlightModeToggle.checked = document.body.classList.contains("highlight-mode-bg");
   highlightModeToggle.addEventListener("change", () => applyHighlightMode(highlightModeToggle.checked));
+}
+
+// Math syntax toggle (LaTeX default; on = AsciiMath converted to LaTeX before KaTeX)
+const mathSyntaxToggle = document.getElementById("math-syntax-toggle") as HTMLInputElement | null;
+if (mathSyntaxToggle) {
+  mathSyntaxToggle.checked = mathSyntax === "asciimath";
+  mathSyntaxToggle.addEventListener("change", () => {
+    mathSyntax = mathSyntaxToggle.checked ? "asciimath" : "latex";
+    localStorage.setItem("dryad-math-syntax", mathSyntax);
+    refreshAllMathDecorations();
+  });
+}
+
+// Focus mode + granularity wiring
+document.getElementById("btn-toggle-focus")?.addEventListener("click", () => {
+  setFocusMode(!focusModeOn);
+});
+if (focusModeOn) document.getElementById("btn-toggle-focus")?.classList.add("active");
+const focusGranToggle = document.getElementById("focus-granularity-toggle") as HTMLInputElement | null;
+if (focusGranToggle) {
+  focusGranToggle.checked = focusGranularity === "paragraph";
+  focusGranToggle.addEventListener("change", () => {
+    setFocusGranularity(focusGranToggle.checked ? "paragraph" : "sentence");
+  });
+}
+
+// Typewriter wiring
+document.getElementById("btn-toggle-typewriter")?.addEventListener("click", () => {
+  setTypewriterMode(!typewriterModeOn);
+});
+if (typewriterModeOn) {
+  document.getElementById("btn-toggle-typewriter")?.classList.add("active");
+  document.body.classList.add("typewriter-mode");
+}
+
+// Reading WPM input
+const readingWpmInput = document.getElementById("reading-wpm-input") as HTMLInputElement | null;
+if (readingWpmInput) {
+  readingWpmInput.value = String(getReadingWpm());
+  readingWpmInput.addEventListener("input", () => {
+    const v = parseInt(readingWpmInput.value);
+    if (Number.isFinite(v) && v > 0) setReadingWpm(v);
+  });
 }
 
 // Preview toggle wiring
@@ -2462,6 +2905,107 @@ document.getElementById("btn-reset-keybinds")?.addEventListener("click", () => {
   keybindMap = {};
   localStorage.setItem("dryad-keybinds", JSON.stringify(keybindMap));
   renderKeybindList();
+});
+
+// =============================================
+// Snippets / auto-replace
+// =============================================
+interface Snippet { trigger: string; replacement: string; }
+
+const DEFAULT_SNIPPETS: Snippet[] = [
+  { trigger: ";int",    replacement: "\\int_{|}^{} " },
+  { trigger: ";sum",    replacement: "\\sum_{|}^{} " },
+  { trigger: ";prod",   replacement: "\\prod_{|}^{} " },
+  { trigger: ";frac",   replacement: "\\frac{|}{}" },
+  { trigger: ";sqrt",   replacement: "\\sqrt{|}" },
+  { trigger: ";lim",    replacement: "\\lim_{| \\to } " },
+  { trigger: ";alpha",  replacement: "\\alpha|" },
+  { trigger: ";beta",   replacement: "\\beta|" },
+  { trigger: ";pi",     replacement: "\\pi|" },
+  { trigger: ";math",   replacement: "$$|$$" },
+];
+
+function loadSnippets(): Snippet[] {
+  const raw = localStorage.getItem("dryad-snippets");
+  if (raw === null) {
+    localStorage.setItem("dryad-snippets", JSON.stringify(DEFAULT_SNIPPETS));
+    return DEFAULT_SNIPPETS.slice();
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.filter(s => typeof s?.trigger === "string" && typeof s?.replacement === "string");
+  } catch { /* fall through */ }
+  return [];
+}
+
+let snippets: Snippet[] = loadSnippets();
+
+function saveSnippets() {
+  localStorage.setItem("dryad-snippets", JSON.stringify(snippets));
+}
+
+function renderSnippetList() {
+  const list = document.getElementById("snippet-list");
+  if (!list) return;
+  list.innerHTML = "";
+  snippets.forEach((snip, idx) => {
+    const row = document.createElement("div");
+    row.className = "snippet-row";
+    const head = document.createElement("div");
+    head.className = "snippet-row-head";
+    const trig = document.createElement("input");
+    trig.type = "text";
+    trig.className = "snippet-trigger";
+    trig.placeholder = "trigger (e.g. ;int)";
+    trig.value = snip.trigger;
+    trig.spellcheck = false;
+    const del = document.createElement("button");
+    del.className = "snippet-delete";
+    del.title = "Delete snippet";
+    del.textContent = "×";
+    head.appendChild(trig);
+    head.appendChild(del);
+
+    const repl = document.createElement("textarea");
+    repl.className = "snippet-replacement";
+    repl.placeholder = "replacement — use | for caret";
+    repl.value = snip.replacement;
+    repl.rows = 1;
+    repl.spellcheck = false;
+
+    trig.addEventListener("input", () => {
+      snippets[idx].trigger = trig.value;
+      saveSnippets();
+    });
+    repl.addEventListener("input", () => {
+      snippets[idx].replacement = repl.value;
+      saveSnippets();
+    });
+    del.addEventListener("click", () => {
+      snippets.splice(idx, 1);
+      saveSnippets();
+      renderSnippetList();
+    });
+
+    row.appendChild(head);
+    row.appendChild(repl);
+    list.appendChild(row);
+  });
+}
+
+document.getElementById("btn-add-snippet")?.addEventListener("click", () => {
+  snippets.push({ trigger: "", replacement: "" });
+  saveSnippets();
+  renderSnippetList();
+  const list = document.getElementById("snippet-list");
+  const lastRow = list?.lastElementChild as HTMLElement | null;
+  (lastRow?.querySelector("input.snippet-trigger") as HTMLInputElement | null)?.focus();
+});
+
+document.getElementById("btn-reset-snippets")?.addEventListener("click", () => {
+  snippets = DEFAULT_SNIPPETS.slice();
+  saveSnippets();
+  renderSnippetList();
 });
 
 // Live Preview State Manager
@@ -3118,3 +3662,179 @@ document.getElementById("btn-edit-json")?.addEventListener("click", () => {
     if (sel) sel.textContent = themeName;
   }
 })();
+
+// =============================================
+// Find / Replace bar
+// =============================================
+const findBar = document.getElementById("find-bar") as HTMLDivElement | null;
+const findInput = document.getElementById("find-input") as HTMLInputElement | null;
+const findInputWrap = findBar?.querySelector(".find-input-wrap") as HTMLDivElement | null;
+const findCountEl = document.getElementById("find-count") as HTMLSpanElement | null;
+const findCaseBtn = document.getElementById("find-case");
+const findWordBtn = document.getElementById("find-word");
+const findRegexBtn = document.getElementById("find-regex");
+const findPrevBtn = document.getElementById("find-prev");
+const findNextBtn = document.getElementById("find-next");
+const findReplaceToggleBtn = document.getElementById("find-replace-toggle");
+const findCloseBtn = document.getElementById("find-close");
+const findReplaceRow = findBar?.querySelector(".find-replace-row") as HTMLDivElement | null;
+const replaceInput = document.getElementById("replace-input") as HTMLInputElement | null;
+const replaceOneBtn = document.getElementById("replace-one");
+const replaceAllBtn = document.getElementById("replace-all");
+
+const findOpts = { caseSensitive: false, wholeWord: false, regexp: false };
+let findOpen = false;
+let findReplaceVisible = false;
+let findCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function buildFindQuery(): SearchQuery {
+  return new SearchQuery({
+    search: findInput?.value ?? "",
+    caseSensitive: findOpts.caseSensitive,
+    wholeWord: findOpts.wholeWord,
+    regexp: findOpts.regexp,
+    replace: replaceInput?.value ?? "",
+  });
+}
+
+function applyFindQuery() {
+  if (!editorView) return;
+  editorView.dispatch({ effects: setSearchQuery.of(buildFindQuery()) });
+  updateFindCount();
+}
+
+function updateFindCount() {
+  if (!editorView || !findCountEl || !findInputWrap) return;
+  const q = getSearchQuery(editorView.state);
+  if (!q.search) {
+    findCountEl.textContent = "";
+    findCountEl.classList.remove("no-match");
+    findInputWrap.classList.remove("no-match");
+    return;
+  }
+  if (!q.valid) {
+    findCountEl.textContent = "bad regex";
+    findCountEl.classList.add("no-match");
+    findInputWrap.classList.add("no-match");
+    return;
+  }
+  let total = 0;
+  let active = -1;
+  const sel = editorView.state.selection.main;
+  try {
+    const cur = q.getCursor(editorView.state) as Iterator<{ from: number; to: number }>;
+    let res = cur.next();
+    while (!res.done) {
+      if (res.value.from === sel.from && res.value.to === sel.to) active = total;
+      total++;
+      res = cur.next();
+    }
+  } catch {
+    // ignore — invalid query handled via q.valid above
+  }
+  if (total === 0) {
+    findCountEl.textContent = "No results";
+    findCountEl.classList.add("no-match");
+    findInputWrap.classList.add("no-match");
+  } else {
+    findCountEl.textContent = active >= 0 ? `${active + 1} of ${total}` : `${total} matches`;
+    findCountEl.classList.remove("no-match");
+    findInputWrap.classList.remove("no-match");
+  }
+}
+
+function setReplaceVisible(visible: boolean) {
+  findReplaceVisible = visible;
+  if (findReplaceRow) findReplaceRow.hidden = !visible;
+  findReplaceToggleBtn?.classList.toggle("active", visible);
+}
+
+function openFind(withReplace = false) {
+  if (!findBar || !editorView) return;
+  if (findCloseTimer) { clearTimeout(findCloseTimer); findCloseTimer = null; }
+  findBar.hidden = false;
+  // Force layout so the transition runs from the hidden transform.
+  void findBar.offsetWidth;
+  findBar.classList.add("show");
+  findOpen = true;
+  setReplaceVisible(withReplace);
+
+  // Pre-fill from current selection if it's a single non-empty range.
+  const sel = editorView.state.selection.main;
+  if (findInput && sel.from !== sel.to) {
+    const text = editorView.state.sliceDoc(sel.from, sel.to);
+    if (!text.includes("\n")) findInput.value = text;
+  }
+  findInput?.focus();
+  findInput?.select();
+  applyFindQuery();
+}
+
+function closeFind() {
+  if (!findBar || !editorView) return;
+  findBar.classList.remove("show");
+  findOpen = false;
+  // Clear search highlights.
+  editorView.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: "" })) });
+  findCloseTimer = setTimeout(() => {
+    if (!findOpen && findBar) findBar.hidden = true;
+    findCloseTimer = null;
+  }, 220);
+  editorView.focus();
+}
+
+findInput?.addEventListener("input", applyFindQuery);
+replaceInput?.addEventListener("input", applyFindQuery);
+
+findInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); closeFind(); return; }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (!editorView) return;
+    if (e.shiftKey) cmFindPrevious(editorView);
+    else cmFindNext(editorView);
+  }
+});
+replaceInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); closeFind(); return; }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (!editorView) return;
+    if (e.shiftKey) cmReplaceAll(editorView);
+    else cmReplaceNext(editorView);
+  }
+});
+
+function wireToggle(btn: HTMLElement | null, key: keyof typeof findOpts) {
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    findOpts[key] = !findOpts[key];
+    btn.classList.toggle("active", findOpts[key]);
+    applyFindQuery();
+    findInput?.focus();
+  });
+}
+wireToggle(findCaseBtn, "caseSensitive");
+wireToggle(findWordBtn, "wholeWord");
+wireToggle(findRegexBtn, "regexp");
+
+findPrevBtn?.addEventListener("click", () => {
+  if (editorView) cmFindPrevious(editorView);
+  findInput?.focus();
+});
+findNextBtn?.addEventListener("click", () => {
+  if (editorView) cmFindNext(editorView);
+  findInput?.focus();
+});
+findReplaceToggleBtn?.addEventListener("click", () => {
+  setReplaceVisible(!findReplaceVisible);
+  if (findReplaceVisible) replaceInput?.focus();
+  else findInput?.focus();
+});
+findCloseBtn?.addEventListener("click", closeFind);
+replaceOneBtn?.addEventListener("click", () => {
+  if (editorView) cmReplaceNext(editorView);
+});
+replaceAllBtn?.addEventListener("click", () => {
+  if (editorView) cmReplaceAll(editorView);
+});
